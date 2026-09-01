@@ -1,0 +1,8 @@
+torch>=2.2
+torchvision
+timm>=0.9
+datasets>=2.19
+huggingface_hub
+numpy
+matplotlib
+jupyterlab
