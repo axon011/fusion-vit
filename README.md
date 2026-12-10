@@ -16,8 +16,15 @@ exit check, then prune, and the three cooperate:
 | FUSION (balanced) | **79.76** | **31.8%** |
 | FUSION (power-save) | 79.15 | 40.1% |
 
-The adaptive machinery costs 1,155 parameters on a 22 M backbone, and one trained checkpoint
-covers a band of accuracy/compute trade-offs through inference-time profiles.
+The three per-block merge routers cost 1,155 parameters. The two exit heads add about 2.13 M more
+(2,131,281, counted by instantiating the model and from the checkpoint tensors), so the adaptive parts
+together are about 2.16 M parameters, roughly 10% on top of the 22.05 M DeiT-S backbone. The checkpoint
+also holds a 24,705-parameter `router.*` group that I did not trace. One trained checkpoint is meant to
+cover a band of accuracy/compute trade-offs through inference-time profiles.
+
+The table above is from the paper. This repository's script and notebook only run the balanced
+profile on a ~3.5k-image subset (below); the power-save row and the full 50k-image numbers are paper
+figures that nothing here regenerates.
 
 ## What is in this repository
 
@@ -37,7 +44,7 @@ pip install -r requirements.txt
 
 The benchmark scores the original ILSVRC-2012 validation set, fetched as parquet shards from
 the gated `ILSVRC/imagenet-1k` dataset on Hugging Face. One shard (~480 MB, 3,572 images
-spanning 974 classes) is enough to reproduce the paper's delta:
+spanning 974 classes) is enough for a small-sample run:
 
 ```python
 from huggingface_hub import hf_hub_download
@@ -54,18 +61,31 @@ Put it in a `.env` file as `HF_TOKEN=...` (the file is gitignored, never commit 
 python scripts/demo_benchmark.py
 ```
 
-Expected on the 3,572-image shard (RTX 3050, ~70 s):
+The default is `--n 2000`. To match the committed notebook run, use `--n 3500`, which scores 3,520 images
+(110 batches of 32, stopping once at least 3,500 are scored) out of the 3,572 in the shard.
+
+```bash
+python scripts/demo_benchmark.py --n 3500
+```
+
+What the committed notebook output (`fusion_demo.ipynb`, cell 5) shows for 3,520 images on an RTX 3050,
+69 s for both models:
 
 ```
 model                        top-1   FLOPs saved   early exit
 Baseline DeiT-S              80.45             -            -
 FUSION                       80.37         32.4%        65.9%
-accuracy cost -0.09 pp
+accuracy cost -0.09 pp on 3520 images (69 s total)
 ```
 
-The accuracy cost of −0.09 pp matches the paper exactly. Absolute top-1 runs about half a
-point above the published 79.85/79.76 because this scores 3.5k images and the paper scores
-all 50k; the delta is the claim, and the delta reproduces.
+How to read it: the −0.09 pp gap is about 3 images out of 3,520. Top-1 itself has a standard error of
+roughly 0.7 pp at this sample size (sqrt(0.8 × 0.2 / 3520)); the paired difference between two models on the
+same images is tighter, but 3 images is well within noise. So this run is consistent with the paper's −0.09 pp
+at 31.8% FLOPs saved (here 32.4%, with 65.9% early exits against about 63% in the paper), but it does not
+confirm that figure to two decimals. Absolute top-1 is about half a point above the published 79.85/79.76
+because this is a subset (the subset's classes cover 974 of 1000). The paper's numbers use all 50k images,
+and no log of a full 50k run is committed here. The script prints extra columns (top-5, latency, img/s) and
+needs a CUDA GPU; I did not re-run it for this edit.
 
 Or open the notebook and run it cell by cell:
 

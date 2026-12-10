@@ -3,6 +3,7 @@ torchvision
 timm>=0.9
 datasets>=2.19
 huggingface_hub
+tqdm
 numpy
 matplotlib
 jupyterlab
